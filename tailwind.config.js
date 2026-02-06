@@ -7,12 +7,26 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Add any custom colors if needed
+        pbi: {
+          blue: '#118DFF',
+          darkblue: '#12239E',
+          orange: '#E66C37',
+          purple: '#6B007B',
+          pink: '#E044A7',
+          violet: '#744EC2',
+          gold: '#D9B300',
+          red: '#D64550',
+          teal: '#01B8AA',
+          green: '#107C10',
+          yellow: '#F2C811',
+        },
+      },
+      fontFamily: {
+        segoe: ["'Segoe UI'", "'wf_segoe-ui_normal'", "'Helvetica Neue'", "Helvetica", "Arial", "sans-serif"],
       },
     },
   },
   plugins: [],
-  // Force Tailwind to include utilities
   safelist: [
     'bg-gray-700',
     'bg-gray-800',
@@ -22,6 +36,6 @@ export default {
     'text-yellow-400',
     'text-green-500',
     'text-blue-500',
-    'text-red-500'
+    'text-red-500',
   ]
 }
