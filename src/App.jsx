@@ -1,16 +1,22 @@
-import React from 'react';
-import { HashRouter as Router, Routes, Route } from 'react-router-dom';
-import Dashboard from './pages/Dashboard';
+import { HashRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import Welcome from '@/pages/Welcome';
+import MysterySelect from '@/pages/MysterySelect';
+import Pray from '@/pages/Pray';
+import Reveal from '@/pages/Reveal';
+import Collection from '@/pages/Collection';
 import './App.css';
 
-function App() {
+export default function App() {
   return (
     <Router>
       <Routes>
-        <Route path="/" element={<Dashboard />} />
+        <Route path="/" element={<Welcome />} />
+        <Route path="/mysteries" element={<MysterySelect />} />
+        <Route path="/pray/:mysteryId" element={<Pray />} />
+        <Route path="/reveal" element={<Reveal />} />
+        <Route path="/collection" element={<Collection />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Router>
   );
 }
-
-export default App;
