@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { logoFor } from '../engine/logos.js';
 
 /* ------------------------------------------------------------------ *
  * Surfaces
@@ -73,11 +74,53 @@ export function LiveBadge() {
  * data encoding in a chart. Charts use the validated series slots.
  * ------------------------------------------------------------------ */
 
+/**
+ * A team's real logo, served from the NCAA's own CDN.
+ *
+ * Falls back to a monogram chip whenever the mark is unavailable — an
+ * unresolved slug, a CDN outage, or an offline viewer. A broken-image icon is
+ * never shown. Marks are decorative here: the team's name or abbreviation is
+ * always rendered as text beside them, so the image carries no unique
+ * information and is hidden from assistive technology.
+ *
+ * Failures are remembered per slug for the session, so a missing logo is
+ * requested once rather than on every row of a 110-row table.
+ */
+const failedLogos = new Set();
+
 export function TeamMark({ team, size = 22 }) {
+  const [failed, setFailed] = useState(() => (team ? failedLogos.has(team.id) : false));
   if (!team) return null;
+
+  const logo = logoFor(team.id);
   const glyph = team.abbr.slice(0, 3);
   // Longer monograms need a smaller glyph to stay inside the chip.
   const scale = glyph.length >= 3 ? 0.34 : glyph.length === 2 ? 0.44 : 0.52;
+
+  if (logo?.url && !failed) {
+    return (
+      <span
+        className="inline-grid place-items-center rounded shrink-0 overflow-hidden bg-[#f4f5f7]"
+        style={{ width: size, height: size }}
+        aria-hidden="true"
+      >
+        <img
+          src={logo.url}
+          alt=""
+          width={size}
+          height={size}
+          loading="lazy"
+          decoding="async"
+          onError={() => {
+            failedLogos.add(team.id);
+            setFailed(true);
+          }}
+          style={{ width: size * 0.84, height: size * 0.84, objectFit: 'contain' }}
+        />
+      </span>
+    );
+  }
+
   return (
     <span
       className="inline-grid place-items-center rounded shrink-0 font-bold text-plane overflow-hidden leading-none tracking-tight"

@@ -9,7 +9,16 @@ export default [
   { ignores: ['dist', 'node_modules'] },
   js.configs.recommended,
   {
-    files: ['**/*.{js,jsx}'],
+    // Build/maintenance scripts run in Node, not the browser.
+    files: ['scripts/**/*.{js,mjs}', '*.config.js'],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: 'module',
+      globals: globals.node,
+    },
+  },
+  {
+    files: ['src/**/*.{js,jsx}'],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'module',

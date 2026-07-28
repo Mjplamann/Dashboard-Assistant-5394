@@ -2,12 +2,14 @@ import { Link } from 'react-router-dom';
 import { AlertTriangle } from 'lucide-react';
 import { useData } from '../data/DataContext.jsx';
 import { Card } from '../components/ui.jsx';
+import { verifiedCount } from '../engine/logos.js';
 
 export default function Methodology() {
   const { W } = useData();
   const db = W.getDb();
   const sampleGame = db.games.find((g) => g.week === 2);
   const sampleLines = (db.feed.get(sampleGame?.id) ?? []).slice(2, 10);
+  const logoStats = verifiedCount();
 
   return (
     <div className="p-4 md:p-5 space-y-4 max-w-[1000px]">
@@ -71,6 +73,33 @@ warehouse.js ──▶ query surface the UI consumes`}
               Open any game and choose <em>Raw feed</em> to see the full text a page was built from.
             </p>
           </div>
+        </div>
+      </Card>
+
+      <Card title="Team logos">
+        <div className="space-y-2.5 text-xs text-ink-2 leading-relaxed">
+          <p>
+            Logos are the real school marks, served from the NCAA&apos;s own image CDN — the same
+            source ncaa.com uses. They are the trademarks of the respective institutions, shown to
+            identify the team whose statistics are being displayed. Nothing is copied into this
+            project; the marks are referenced from the rights holder&apos;s CDN rather than
+            redistributed.
+          </p>
+          <p>
+            NCAA slugs are irregular and cannot be derived from a school name — St. John&apos;s
+            (Minn.) is <code className="text-2xs bg-overlay px-1 py-0.5 rounded">saint-johns-mn</code>
+            {' '}while St. Olaf is <code className="text-2xs bg-overlay px-1 py-0.5 rounded">st-olaf</code>
+            {' '}— so each has to be confirmed individually. {logoStats.verified} of {logoStats.total}
+            {' '}are confirmed; the rest are convention-based candidates. Running{' '}
+            <code className="text-2xs bg-overlay px-1 py-0.5 rounded">npm run logos:resolve</code>{' '}
+            checks every candidate against the CDN and settles the remainder.
+          </p>
+          <p>
+            Where a mark is unavailable — an unresolved slug, an offline viewer, a CDN outage — the
+            team&apos;s colored monogram is shown instead. A broken image is never displayed, and
+            candidate slugs always keep their state disambiguator so a miss can never render a
+            different school&apos;s logo.
+          </p>
         </div>
       </Card>
 

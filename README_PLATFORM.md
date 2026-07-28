@@ -69,6 +69,55 @@ built from.
 
 ---
 
+## Team logos
+
+Logos are the **real school marks**, served from the NCAA's own image CDN — the
+same source ncaa.com uses:
+
+```
+https://i.turner.ncaa.com/sites/default/files/images/logos/schools/bgl/{slug}.svg
+```
+
+They are the trademarks of the respective institutions, referenced to identify
+the team whose statistics are shown. **Nothing is copied into this repo** — the
+marks are hotlinked from the rights holder's CDN rather than redistributed. If
+you would rather serve them yourself, `npm run logos:resolve -- --mirror`
+downloads them into `public/logos/`, but that does mean redistributing
+trademarked assets from your own origin.
+
+### Slugs need resolving before they're all correct
+
+NCAA slugs are irregular and **cannot be derived from a school name**:
+
+| School | Slug |
+|---|---|
+| St. John's (Minn.) | `saint-johns-mn` |
+| St. Olaf | `st-olaf` |
+| UW-Whitewater | `wis-whitewater` |
+
+So each one has to be confirmed against the CDN. The environment this was built
+in blocks ncaa.com, so **8 of 110 slugs are confirmed** (verified via ncaa.com
+search results); the rest are convention-based candidates marked
+`verified: false` in `src/engine/logos.js`.
+
+Run this on a machine with open network access to settle the remainder:
+
+```bash
+npm run logos:resolve     # check every candidate, report what resolves
+npm run logos:write       # same, and record confirmed slugs in logos.js
+```
+
+The resolver tries each hand-written candidate plus derived variants
+(`Saint`/`St.`, `UW-` → `Wis.-`, `State` → `St.`), verifies the response is
+actually an SVG, and reports anything it can't resolve. It distinguishes a
+genuine 404 from an unreachable host, and exits without changing files if the
+CDN can't be reached at all.
+
+**An unresolved slug is harmless.** The request 404s and the UI falls back to
+the team's colored monogram — a broken-image icon is never shown. Candidates
+deliberately keep every state disambiguator (`trinity-conn`, never bare
+`trinity`), so a miss can never resolve to a *different* school's mark.
+
 ## Models
 
 | Model | File | Notes |
