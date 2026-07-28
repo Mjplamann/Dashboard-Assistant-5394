@@ -121,12 +121,12 @@ warehouse.js ──▶ query surface the UI consumes`}
           </p>
           <p>
             <strong className="text-ink">Residual worth stating plainly:</strong> league-wide EPA per
-            scrimmage play settles around <span className="tnum">+0.06</span> rather than exactly
-            zero. Punts and field goals carry the offsetting negative EPA but are excluded from
-            offensive per-play aggregates, so a small positive residual on run and pass plays is
-            expected — production EPA models show the same thing. It is a level shift shared by every
-            team and does not affect the comparisons this app is built on. Refitting against a new
-            corpus means re-running the fit and replacing one table in{' '}
+            scrimmage play settles slightly above zero rather than exactly on it. Punts and field
+            goals carry the offsetting negative EPA but are excluded from offensive per-play
+            aggregates, so a small positive residual on run and pass plays is expected — production
+            EPA models show the same thing. It is a level shift shared by every team and does not
+            affect the comparisons this app is built on. Refitting against a new corpus means
+            re-running the fit and replacing one table in{' '}
             <code className="text-2xs bg-overlay px-1 py-0.5 rounded">src/engine/epa.js</code>.
           </p>
         </div>

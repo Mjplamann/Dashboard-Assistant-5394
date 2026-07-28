@@ -19,7 +19,9 @@ const RE_QUARTER = /^=== (1st|2nd|3rd|4th) Quarter ===$/;
 const RE_OT = /^=== Overtime (\d+) ===$/;
 const RE_DRIVE_START = /^(\S+) drive start at (\d{2}):(\d{2}) \((\w+)\) at (\S+?)\.$/;
 const RE_DRIVE_END = /^(\S+) drive end: (\d+) plays, (-?\d+) yards, (\d{2}):(\d{2})\. (.+)\.$/;
-const RE_PLAY = /^(\d)-(\d+|G) (\S+?) (.+)$/;
+// Down is allowed two digits so a malformed feed line is surfaced rather than
+// silently skipped — a dropped play would quietly lose its points.
+const RE_PLAY = /^(\d{1,2})-(\d+|G) (\S+?) (.+)$/;
 
 /** Mean seconds a snap takes off the clock, used only where the feed omits it. */
 const AVG_PLAY_SECONDS = 28;
@@ -138,7 +140,12 @@ export function parsePlayByPlay(lines, ctx) {
       if (drive) {
         drive.elapsed = elapsed;
         drive.yards = parseInt(m[3], 10);
-        closeDrive(m[6], Math.max(0, drive.startClock - elapsed), true);
+        // A drive that rolls over a quarter ends at 15:00 minus the overhang,
+        // not at 0:00. Clamping instead of wrapping here is what pinned
+        // quarter-spanning drives to an end clock of zero.
+        let end = drive.startClock - elapsed;
+        while (end < 0) end += 900;
+        closeDrive(m[6], end, true);
       }
       continue;
     }
@@ -355,38 +362,47 @@ export function parsePlayByPlay(lines, ctx) {
  */
 function assignClocks(plays, drives) {
   for (const d of drives) {
-    const n = d.playIndexes.length;
-    if (!n) continue;
+    if (!d.playIndexes.length) continue;
 
-    // When the feed gave us an explicit drive-end line we know the true elapsed
-    // time and can spread it across the snaps. Otherwise fall back to a fixed
-    // per-play estimate.
-    const perPlay = d.clockEstimated
-      ? AVG_PLAY_SECONDS
-      : Math.max(0, (d.startClock ?? 900) - (d.endClock ?? 0)) / n;
-
-    let clock = d.startClock ?? 900;
-    let quarter = d.quarter;
-
+    // Split the drive into per-quarter segments. The quarter markers in the
+    // feed are authoritative, so a drive that crosses a boundary is two
+    // stretches of clock, not one: the first runs from the drive's start down
+    // to 0:00, the second from 15:00 down to where the drive ended. Treating it
+    // as a single linear run is what made the clock appear to jump backwards at
+    // the handoff to the next drive.
+    const segments = [];
     for (const pi of d.playIndexes) {
-      const p = plays[pi];
-      // A drive that crosses into the next quarter restarts the quarter clock.
-      // Without this, its later snaps keep counting down from the old quarter
-      // and can bottom out at 00:00 mid-drive.
-      if (p.quarter !== quarter) {
-        clock = 900;
-        quarter = p.quarter;
-      }
-      if (p.clock == null) {
-        clock = Math.max(0, clock - perPlay);
-        p.clock = Math.round(clock);
-      } else {
-        // The feed timestamped this snap; trust it and resync.
-        clock = p.clock;
-      }
-      p.quarterClock = p.clock;
-      p.gameClock = gameClockOf(p.quarter, p.clock);
+      const q = plays[pi].quarter;
+      const last = segments[segments.length - 1];
+      if (last && last.quarter === q) last.indexes.push(pi);
+      else segments.push({ quarter: q, indexes: [pi] });
     }
+
+    segments.forEach((seg, si) => {
+      const isLast = si === segments.length - 1;
+      // Use the drive's own start clock only for the segment that is actually
+      // in the drive's starting quarter. A drive that begins at 0:00 and takes
+      // its first snap after the whistle has all its plays in the NEXT quarter,
+      // where the clock starts at 15:00 again.
+      const segStart = si === 0 && seg.quarter === d.quarter ? (d.startClock ?? 900) : 900;
+      // Only the drive's final segment knows where the drive actually ended;
+      // earlier segments simply run out the quarter.
+      const segEnd = isLast ? (d.endClock ?? 0) : 0;
+      const n = seg.indexes.length;
+      // Never let a stale boundary produce a negative step, which would run the
+      // clock upward through the drive.
+      const known = d.clockEstimated ? null : Math.max(0, segStart - segEnd) / n;
+
+      seg.indexes.forEach((pi, i) => {
+        const p = plays[pi];
+        if (p.clock == null) {
+          const step = known ?? AVG_PLAY_SECONDS;
+          p.clock = Math.max(0, Math.round(segStart - step * (i + 1)));
+        }
+        p.quarterClock = p.clock;
+        p.gameClock = gameClockOf(p.quarter, p.clock);
+      });
+    });
   }
   for (const p of plays) {
     if (p.gameClock == null) {

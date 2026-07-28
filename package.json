@@ -6,8 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "lint": "eslint .",
     "preview": "vite preview",
+    "verify": "node scripts/verify.mjs",
+    "lint": "eslint .",
     "logos:resolve": "node scripts/resolve-logos.mjs",
     "logos:write": "node scripts/resolve-logos.mjs --write"
   },

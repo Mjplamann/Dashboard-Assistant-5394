@@ -486,7 +486,21 @@ export function simulateGame(game, home, away, homeRoster, awayRoster) {
       (quarter === 4 && trailing < -8 && ytg <= 55);
 
     if (goForIt && !(fgDistance <= range && ytg <= 12 && trailing <= 0 && quarter === 4 && clock < 120)) {
-      return runPlay() ?? 'play';
+      const result = runPlay();
+      // runPlay() handles scores and turnovers itself and switches possession.
+      // A plain 'play' that leaves us past fourth down means the conversion
+      // failed, which is a turnover on downs — without this the offense would
+      // keep snapping the ball on a fifth, sixth, seventh down.
+      if (result === 'play' && down > 4) {
+        emitDriveEnd('DOWNS');
+        offId = defId;
+        ytg = clamp(100 - ytg, 1, 99);
+        down = 1;
+        dist = Math.min(10, ytg);
+        emitDriveStart();
+        return 'downs';
+      }
+      return result ?? 'play';
     }
     if (fgDistance <= range) {
       drivePlays++;

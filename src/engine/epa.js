@@ -65,7 +65,7 @@ const SHORT_YARDAGE_RELIEF = [0, 0, 0.04, 0.105, 0.052];
  * worth less; fourth down carries a large penalty because possession is usually
  * about to change.
  *
- * Residual: league-wide EPA per scrimmage play sits at about +0.06 rather than
+ * Residual: league-wide EPA per scrimmage play sits just above zero rather than
  * exactly zero. Punts and field goals carry the offsetting negative EPA but are
  * excluded from offensive per-play aggregates, so a small positive residual on
  * run/pass plays is expected and is present in production EPA models too. It is

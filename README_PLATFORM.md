@@ -132,10 +132,10 @@ deliberately keep every state disambiguator (`trinity-conn`, never bare
 Known limitations are documented at the point of use, in the module header, and
 on the Methodology page. Three worth repeating:
 
-- **EPA carries a ~+0.06 residual** per scrimmage play rather than centring
-  exactly on zero, because punts and field goals hold the offsetting negative
-  EPA but sit outside offensive per-play aggregates. It is a level shift shared
-  by every team.
+- **EPA carries a small positive residual** (~+0.01 per scrimmage play) rather
+  than centring exactly on zero, because punts and field goals hold the
+  offsetting negative EPA but sit outside offensive per-play aggregates. It is a
+  level shift shared by every team. `npm run verify` holds it inside ±0.15.
 - **NPI reimplements the NCAA's published structure, not its exact constants.**
   Ratings are labelled "NPI (model)" and the parameters are exposed as sliders
   in the Playoff Sandbox because they are model choices.
@@ -209,14 +209,37 @@ link to a game or a player is stable. The warehouse — 110 teams, 5,170 players
 
 ## Verification
 
-The analytics layer is checked by two harnesses run against the full corpus:
+```bash
+npm run verify
+```
 
-- **Parser integrity** — every actor name extracted from all 57,157 parsed plays
-  must join to a real roster player, and no play may fall through as an unknown
-  type. Both are currently at zero failures.
-- **Statistical calibration** — league rates are held against real D3 ranges:
-  62.3 plays/game, 5.57 yards/play, 4.09 yards/carry, 57% completions, 40.7% on
-  third down, 0.92 turnovers/game.
+Runs the analytics engine against the full corpus (605 games, ~70,000 plays) and
+asserts the properties that actually matter. Exits non-zero on failure, so it
+drops straight into CI.
 
-Both live in the scratch harness rather than the repo; port them to `test/`
-before pointing this at real data.
+| Group | What it asserts |
+|---|---|
+| Parser integrity | every play classifies; every actor name joins to a real roster player; scores are monotonic and reconcile against the feed's own FINAL line |
+| Clock sanity | the game clock never runs backwards within a half |
+| Live truncation | a partially-ingested feed stays self-consistent as more of it arrives |
+| Calibration | league rates sit inside real Division III ranges |
+| Ratings | NPI converges, its spread is plausible, the top team has a winning record |
+
+When you swap the simulator for a real scraper, the first three groups are
+properties of the **parser** and must stay green on any feed. The calibration
+group describes the data *source* and would be re-baselined against real
+results.
+
+This harness earns its keep. On its first run it caught two bugs that reading the
+code had not:
+
+- **Failed fourth-down attempts never turned the ball over.** The offense kept
+  snapping on a fifth, sixth and seventh down. The parser's single-digit down
+  pattern then silently dropped those lines, losing their points — five games
+  finished with a score that disagreed with their own play log.
+- **Drives spanning a quarter boundary mis-assigned the clock**, because the
+  drive's end time was clamped to 0:00 rather than wrapping into the next
+  quarter.
+
+Fixing the first also tightened league EPA per play from +0.060 to **+0.012**,
+since a turnover on downs now correctly charges its negative EPA.
