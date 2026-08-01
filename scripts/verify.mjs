@@ -46,6 +46,10 @@ function inRange(name, value, lo, hi, fmt = (v) => v.toFixed(2)) {
 
 const t0 = performance.now();
 const db = wh.getDb();
+// The app opens in the preseason with nothing played. The parser and
+// calibration checks need a full season of play-by-play, so drive the season to
+// completion explicitly rather than depending on the default state.
+wh.setSeasonProgress({ completedWeeks: wh.TOTAL_WEEKS, liveEnabled: false });
 const buildMs = performance.now() - t0;
 
 console.log(
@@ -125,12 +129,43 @@ check('game clock never runs backwards', clockRegressions === 0, `${clockRegress
 check('scores are monotonic and match the feed FINAL line', scoreRegressions === 0, `${scoreRegressions} mismatches`);
 
 /* ------------------------------------------------------------------ *
+ * 2b. Preseason — the state the app actually opens in
+ * ------------------------------------------------------------------ */
+
+console.log('\nPreseason (zero games played)');
+
+wh.setSeasonProgress({ completedWeeks: 0, liveEnabled: false });
+const preTeams = [...wh.teamSeasonStats().values()];
+const prePlayers = wh.playerSeasonStats();
+const preNpi = [...wh.npiRatings(undefined, Date.now()).values()].map((r) => r.npi);
+
+check('no games recorded', preTeams.every((t) => t.games === 0));
+check('no points recorded', preTeams.every((t) => t.pointsFor === 0 && t.pointsAgainst === 0));
+check('no player statistics', prePlayers.size === 0, `${prePlayers.size} players`);
+check('every rating identical', Math.max(...preNpi) - Math.min(...preNpi) < 1e-6,
+  `spread ${(Math.max(...preNpi) - Math.min(...preNpi)).toExponential(1)}`);
+check('no rate is NaN', preTeams.every((t) => Object.values(t).every((v) => typeof v !== 'number' || Number.isFinite(v))));
+check('full schedule still present', wh.getDb().games.length > 0, `${wh.getDb().games.length} games`);
+
+// Ratings must stabilise, not explode, on a barely-connected early schedule.
+let worstEarlySpread = 0;
+for (const w of [1, 2, 3]) {
+  wh.setSeasonProgress({ completedWeeks: w });
+  const v = [...wh.npiRatings(undefined, Date.now()).values()].map((r) => r.npi);
+  worstEarlySpread = Math.max(worstEarlySpread, Math.max(...v) - Math.min(...v));
+}
+check('early-season ratings stay bounded', worstEarlySpread < 60, `worst spread ${worstEarlySpread.toFixed(1)} through week 3`);
+
+// Restore the full season for the calibration checks below.
+wh.setSeasonProgress({ completedWeeks: wh.TOTAL_WEEKS });
+
+/* ------------------------------------------------------------------ *
  * 3. Live truncation — a partial feed must stay self-consistent
  * ------------------------------------------------------------------ */
 
 console.log('\nLive truncation');
 
-const liveGame = db.games.find((g) => g.week === wh.LIVE_WEEK);
+const liveGame = db.games.find((g) => db.feed.has(g.id));
 const liveLines = db.feed.get(liveGame.id);
 let truncClockOk = true;
 let truncScoreOk = true;

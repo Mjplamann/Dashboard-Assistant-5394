@@ -31,6 +31,18 @@ export const DEFAULT_PARAMS = {
   dropBadResults: true,   // teams above `dropEligibility` drop results that drag their average
   dropEligibility: 50,
   maxDropped: 3,
+  /**
+   * Regularization. Early in a season the schedule graph is sparse and barely
+   * connected, and an unconstrained iteration amplifies: an undefeated team
+   * gains on opponents who themselves gained, pass after pass, and the ratings
+   * run away (a 3-week spread of ~290 rather than ~70).
+   *
+   * Each team is credited with this many notional contests against an
+   * average (50-rated) opponent. A team with three games is pulled hard toward
+   * the mean; a team with eleven is barely touched. This is the same shrinkage
+   * that keeps any résumé rating from being meaningless in September.
+   */
+  priorGames: 2,
 };
 
 /**
@@ -79,6 +91,10 @@ export function computeNpi(teams, results, params = {}) {
         continue;
       }
       const values = rec.contests.map((c) => contestValue(c, byTeam, P));
+      // Shrink toward the league average by the strength of the prior.
+      for (let k = 0; k < P.priorGames; k++) {
+        values.push({ value: P.initial, won: false, prior: true });
+      }
       let used = values;
 
       if (P.dropBadResults && rec.npi >= P.dropEligibility) {

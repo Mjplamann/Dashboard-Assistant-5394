@@ -7,7 +7,8 @@ import { verifiedCount } from '../engine/logos.js';
 export default function Methodology() {
   const { W } = useData();
   const db = W.getDb();
-  const sampleGame = db.games.find((g) => g.week === 2);
+  // The feed is ingested lazily, so in the preseason there is nothing to show.
+  const sampleGame = db.games.find((g) => db.feed.has(g.id));
   const sampleLines = (db.feed.get(sampleGame?.id) ?? []).slice(2, 10);
   const logoStats = verifiedCount();
 
@@ -66,12 +67,21 @@ warehouse.js ──▶ query surface the UI consumes`}
             <div className="text-2xs uppercase tracking-wide text-ink-3 mb-1.5">
               Sample of the ingested feed
             </div>
-            <pre className="bg-plane border border-grid rounded p-3 text-[11px] font-mono text-ink-2 overflow-x-auto whitespace-pre-wrap">
-              {sampleLines.join('\n')}
-            </pre>
-            <p className="mt-1.5 text-2xs text-ink-3">
-              Open any game and choose <em>Raw feed</em> to see the full text a page was built from.
-            </p>
+            {sampleLines.length ? (
+              <>
+                <pre className="bg-plane border border-grid rounded p-3 text-[11px] font-mono text-ink-2 overflow-x-auto whitespace-pre-wrap">
+                  {sampleLines.join('\n')}
+                </pre>
+                <p className="mt-1.5 text-2xs text-ink-3">
+                  Open any game and choose <em>Raw feed</em> to see the full text a page was built from.
+                </p>
+              </>
+            ) : (
+              <p className="bg-plane border border-grid rounded p-3 text-2xs text-ink-3">
+                Nothing has been ingested yet — the season is still in the preseason. Play a week from
+                the sidebar and the feed appears here and under every game&apos;s <em>Raw feed</em> tab.
+              </p>
+            )}
           </div>
         </div>
       </Card>
@@ -211,18 +221,32 @@ YPRR (est.)   = receivingYards / routesEst`}
         </div>
       </Card>
 
-      <Card title="What &quot;live&quot; means here">
-        <p className="text-xs text-ink-2 leading-relaxed">
-          Week {W.LIVE_WEEK} runs on a repeating {W.LIVE_CYCLE_MIN}-minute cycle so that games are
-          always in progress whenever the app is opened, with each game taking{' '}
-          {W.LIVE_GAME_MIN} minutes of real time. The live path is not a mock: the feed is truncated
-          to the current moment and re-parsed on every tick, so win probability, drive charts, box
-          scores and NPI all recompute from partial data exactly as they would against a real feed
-          arriving play by play. Completed games from the live week feed straight into the ratings —
-          watch the Top 25 move as the cycle progresses.
-        </p>
+      <Card title="How the season advances, and what &quot;live&quot; means">
+        <div className="space-y-2.5 text-xs text-ink-2 leading-relaxed">
+          <p>
+            The {W.SEASON_YEAR} season starts at zero — no games played, no scores, no ratings. That
+            is the honest state of a site standing up before a season, and it is what a first visit
+            shows. Advancing a week from the sidebar plays that week&apos;s games: play-by-play is
+            generated, ingested, parsed, and everything downstream recomputes from it.
+          </p>
+          <p>
+            With &quot;play week live&quot; enabled the next week streams rather than completing
+            instantly, on a repeating {W.LIVE_CYCLE_MIN}-minute cycle with each game taking{' '}
+            {W.LIVE_GAME_MIN} minutes. That path is not a mock: the feed is truncated to the current
+            moment and re-parsed on every tick, so win probability, drive charts and box scores are
+            computed from partial data exactly as they would be against a real feed arriving play by
+            play.
+          </p>
+          <p>
+            <strong className="text-ink">Early-season ratings are deliberately conservative.</strong>{' '}
+            An iterative résumé rating is unstable when little has been played — the schedule graph is
+            barely connected and ratings amplify one another. Each team is credited with two notional
+            contests against an average opponent, which pulls a three-game team hard toward the middle
+            and barely moves an eleven-game team. Spread grows with evidence instead of arriving fully
+            formed in September.
+          </p>
+        </div>
       </Card>
-
       <Card title="Reproducibility">
         <p className="text-xs text-ink-2 leading-relaxed">
           Everything derives from one seed through a deterministic PRNG. The same game id always

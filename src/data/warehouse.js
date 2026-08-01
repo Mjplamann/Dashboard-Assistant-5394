@@ -21,11 +21,70 @@ import { aggregateGame, accumulate, blankTeamStats, blankPlayerStats, teamRates,
 import { computeNpi, strengthOfSchedule } from '../engine/npi.js';
 import { makeRng, shuffle } from '../engine/rng.js';
 
-export const SEASON_YEAR = 2025;
-
-/** Weeks 1..LIVE_WEEK-1 are complete; LIVE_WEEK is in progress; the rest are scheduled. */
-export const LIVE_WEEK = 9;
+export const SEASON_YEAR = 2026;
 export const TOTAL_WEEKS = WEEKS;
+
+/**
+ * Season progress.
+ *
+ * The season starts at zero: no games played, no scores, no statistics. Weeks
+ * 1..completedWeeks are final; if `liveEnabled` the following week is in
+ * progress and streams on the cycle below; everything after is scheduled.
+ *
+ * Play-by-play is ingested lazily, week by week, so the preseason costs nothing
+ * to build and advancing a week only pays for that week's games.
+ */
+const season = { completedWeeks: 0, liveEnabled: false };
+
+export function seasonState() {
+  return {
+    ...season,
+    totalWeeks: TOTAL_WEEKS,
+    liveWeek: liveWeek(),
+    currentWeek: currentWeek(),
+    isPreseason: season.completedWeeks === 0 && !season.liveEnabled,
+    isComplete: season.completedWeeks >= TOTAL_WEEKS,
+  };
+}
+
+/** The week currently in progress, or null when nothing is being played. */
+export function liveWeek() {
+  if (!season.liveEnabled) return null;
+  if (season.completedWeeks >= TOTAL_WEEKS) return null;
+  return season.completedWeeks + 1;
+}
+
+/**
+ * The week the UI should show by default: whatever is being played, otherwise
+ * the most recent week with results, otherwise the opener. Falling through to
+ * "next week" would leave scoreboards empty between weeks.
+ */
+export function currentWeek() {
+  const lw = liveWeek();
+  if (lw != null) return lw;
+  return season.completedWeeks > 0 ? season.completedWeeks : 1;
+}
+
+/**
+ * Move the season. Derived tables are dropped so nothing stale survives, and
+ * results for weeks that are no longer complete are discarded — going backwards
+ * has to actually un-play those games.
+ */
+export function setSeasonProgress({ completedWeeks, liveEnabled }) {
+  if (completedWeeks != null) {
+    season.completedWeeks = Math.max(0, Math.min(TOTAL_WEEKS, Math.round(completedWeeks)));
+  }
+  if (liveEnabled != null) season.liveEnabled = !!liveEnabled;
+
+  const db = _db;
+  if (!db) return seasonState();
+  db._cache.clear();
+  for (const g of db.games) {
+    if (g.week > season.completedWeeks) db.gameResult.delete(g.id);
+  }
+  ensureCompletedIngested();
+  return seasonState();
+}
 
 /**
  * Live slate timing. The current week's games run on a repeating cycle so the
@@ -81,31 +140,12 @@ function build() {
   const games = schedule.map((g, i) => ({
     ...g,
     slot: LIVE_SLOTS[i % LIVE_SLOTS.length],
-    status: g.week < LIVE_WEEK ? 'final' : g.week === LIVE_WEEK ? 'live' : 'scheduled',
   }));
   const gameById = new Map(games.map((g) => [g.id, g]));
 
-  // --- Ingest: completed weeks -------------------------------------
+  // Play-by-play is ingested on demand — see ingestWeek/resultsForWeek.
   const feed = new Map();       // gameId -> raw play-by-play lines
   const gameResult = new Map(); // gameId -> { homePoints, awayPoints, teamStats, playerStats }
-
-  for (const g of games) {
-    if (g.week > LIVE_WEEK) continue;
-    const lines = ingestGame(g, teamById, rosterByTeam);
-    feed.set(g.id, lines);
-    if (g.week < LIVE_WEEK) {
-      const parsed = parseGameLines(lines, g, teamById);
-      const agg = aggregateGame(parsed, { homeId: g.homeId, awayId: g.awayId });
-      gameResult.set(g.id, {
-        homePoints: parsed.finalScore.home,
-        awayPoints: parsed.finalScore.away,
-        teamStats: agg.team,
-        playerStats: agg.players,
-        driveCount: parsed.drives.length,
-        playCount: parsed.plays.length,
-      });
-    }
-  }
 
   const t1 = typeof performance !== 'undefined' ? performance.now() : 0;
 
@@ -133,12 +173,57 @@ function build() {
 }
 
 export function getDb() {
-  if (!_db) _db = build();
+  if (!_db) {
+    _db = build();
+    ensureCompletedIngested();
+  }
   return _db;
+}
+
+/* ------------------------------------------------------------------ *
+ * Lazy ingestion
+ *
+ * Simulating and parsing play-by-play is the expensive part, so it happens a
+ * week at a time and only when that week is actually needed. The preseason
+ * therefore builds in milliseconds.
+ * ------------------------------------------------------------------ */
+
+function ingestWeek(week) {
+  const db = _db;
+  for (const g of db.games) {
+    if (g.week !== week || db.feed.has(g.id)) continue;
+    db.feed.set(g.id, ingestGame(g, db.teamById, db.rosterByTeam));
+  }
+}
+
+function resultsForWeek(week) {
+  const db = _db;
+  ingestWeek(week);
+  for (const g of db.games) {
+    if (g.week !== week || db.gameResult.has(g.id)) continue;
+    const parsed = parseGameLines(db.feed.get(g.id), g, db.teamById);
+    const agg = aggregateGame(parsed, { homeId: g.homeId, awayId: g.awayId });
+    db.gameResult.set(g.id, {
+      homePoints: parsed.finalScore.home,
+      awayPoints: parsed.finalScore.away,
+      teamStats: agg.team,
+      playerStats: agg.players,
+      driveCount: parsed.drives.length,
+      playCount: parsed.plays.length,
+    });
+  }
+}
+
+function ensureCompletedIngested() {
+  if (!_db) return;
+  for (let w = 1; w <= season.completedWeeks; w++) resultsForWeek(w);
+  const lw = liveWeek();
+  if (lw) ingestWeek(lw);
 }
 
 function memo(key, fn) {
   const db = getDb();
+  key = `${key}:w${season.completedWeeks}`;
   if (!db._cache.has(key)) db._cache.set(key, fn(db));
   return db._cache.get(key);
 }
@@ -152,8 +237,11 @@ function memo(key, fn) {
  * @returns {{status:'scheduled'|'live'|'final', progress:number, startsInMin:number}}
  */
 export function liveState(game, nowMs) {
-  if (game.week < LIVE_WEEK) return { status: 'final', progress: 1, startsInMin: 0 };
-  if (game.week > LIVE_WEEK) return { status: 'scheduled', progress: 0, startsInMin: (game.week - LIVE_WEEK) * 10080 };
+  const lw = liveWeek();
+  if (game.week <= season.completedWeeks) return { status: 'final', progress: 1, startsInMin: 0 };
+  if (lw == null || game.week !== lw) {
+    return { status: 'scheduled', progress: 0, startsInMin: (game.week - currentWeek()) * 10080 };
+  }
 
   const cycleMin = (nowMs / 60000) % LIVE_CYCLE_MIN;
   const elapsed = cycleMin - game.slot;
@@ -171,10 +259,14 @@ export function liveGameView(gameId, nowMs) {
   const db = getDb();
   const game = db.gameById.get(gameId);
   if (!game) return null;
+  const st = liveState(game, nowMs);
+  // An unplayed game has no feed at all — nothing to ingest until the season
+  // reaches it.
+  if (st.status === 'scheduled') return { game, status: 'scheduled', parsed: null };
+  ensureCompletedIngested();
   const lines = db.feed.get(gameId);
   if (!lines) return { game, status: 'scheduled', parsed: null };
 
-  const st = liveState(game, nowMs);
   const visible = st.status === 'final' ? lines : lines.slice(0, Math.max(4, Math.floor(lines.length * st.progress)));
   const parsed = parseGameLines(visible, game, db.teamById);
   return { game, status: st.status, progress: st.progress, parsed, totalLines: lines.length, visibleLines: visible.length };
@@ -183,14 +275,16 @@ export function liveGameView(gameId, nowMs) {
 /** Results table used by NPI: completed games only, including finished live-week games. */
 export function completedResults(nowMs) {
   const db = getDb();
+  ensureCompletedIngested();
+  const lw = liveWeek();
   const out = [];
   for (const g of db.games) {
-    if (g.week < LIVE_WEEK) {
+    if (g.week <= season.completedWeeks) {
       const r = db.gameResult.get(g.id);
       if (r) out.push({ gameId: g.id, week: g.week, homeId: g.homeId, awayId: g.awayId, homePoints: r.homePoints, awayPoints: r.awayPoints, isConference: g.isConference });
       continue;
     }
-    if (g.week === LIVE_WEEK && nowMs != null) {
+    if (lw != null && g.week === lw && nowMs != null) {
       const st = liveState(g, nowMs);
       if (st.status === 'final') {
         const lines = db.feed.get(g.id);
@@ -207,6 +301,7 @@ export function completedResults(nowMs) {
  * ------------------------------------------------------------------ */
 
 export function teamSeasonStats() {
+  ensureCompletedIngested();
   return memo('teamSeason', (db) => {
     const acc = new Map();
     for (const t of db.teams) acc.set(t.id, { ...blankTeamStats(t.id), games: 0, wins: 0, losses: 0, ties: 0, pointsFor: 0, pointsAgainst: 0 });
@@ -234,6 +329,7 @@ export function teamSeasonStats() {
 }
 
 export function playerSeasonStats() {
+  ensureCompletedIngested();
   return memo('playerSeason', (db) => {
     const acc = new Map(); // playerId -> stats
     const gameLog = new Map(); // playerId -> [{ week, gameId, ...stats }]
@@ -284,6 +380,7 @@ export function playerSeasonStats() {
 }
 
 export function standings() {
+  ensureCompletedIngested();
   return memo('standings', (db) => {
     const season = teamSeasonStats();
     const confRecords = new Map();
@@ -325,7 +422,8 @@ export function standings() {
 
 export function npiRatings(params, nowMs) {
   const db = getDb();
-  const key = `npi:${JSON.stringify(params ?? {})}:${nowMs ? Math.floor(nowMs / 60000) : 'base'}`;
+  ensureCompletedIngested();
+  const key = `npi:w${season.completedWeeks}:${JSON.stringify(params ?? {})}:${nowMs ? Math.floor(nowMs / 60000) : 'base'}`;
   if (db._cache.has(key)) return db._cache.get(key);
   const results = completedResults(nowMs);
   const map = computeNpi(db.teams, results, params);

@@ -120,7 +120,7 @@ export default function TeamPage() {
                 key: 'result', label: 'Result', align: 'right', width: 84, value: (s) => s.result ?? -999,
                 render: (s) =>
                   s.points == null ? (
-                    <span className="text-ink-3 text-2xs">{s.game.week === W.LIVE_WEEK ? 'Live' : 'Scheduled'}</span>
+                    <span className="text-ink-3 text-2xs">{s.game.week === W.liveWeek() ? 'Live' : 'Scheduled'}</span>
                   ) : (
                     <span className={s.result > 0 ? 'text-good' : s.result < 0 ? 'text-critical' : 'text-ink-2'}>
                       {s.result > 0 ? 'W' : s.result < 0 ? 'L' : 'T'} {s.points}-{s.oppPoints}
@@ -131,7 +131,7 @@ export default function TeamPage() {
                 key: 'link', label: '', align: 'right', width: 40, sortable: false,
                 render: (s) => (
                   <Link to={`/game/${s.game.id}`} className="text-2xs text-s1 hover:underline">
-                    {s.points == null && s.game.week > W.LIVE_WEEK ? '' : 'Box'}
+                    {s.points == null && s.game.week !== W.liveWeek() ? '' : 'Box'}
                   </Link>
                 ),
               },

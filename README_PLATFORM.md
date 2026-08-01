@@ -22,6 +22,29 @@ it. Add `-- --body-only` for hosts that supply their own document skeleton.
 
 ---
 
+## The season starts empty
+
+The app opens in the **2026 preseason**: no games played, no scores, no
+statistics, and every team on an identical rating. That is the honest state of a
+site standing up ahead of a season.
+
+The sidebar control moves it forward. Each **Play Week** ingests that week's
+play-by-play and everything downstream recomputes — EPA, success rate, win
+probability, NPI, the playoff field. **Play week live** streams the next week
+instead of completing it instantly. Reset returns to the preseason.
+
+Play-by-play is ingested lazily, a week at a time, so the preseason builds in
+~30 ms and advancing a week costs only that week's games.
+
+**Early-season ratings are deliberately conservative.** An iterative résumé
+rating is unstable when little has been played — the schedule graph is barely
+connected and ratings amplify one another, which produced a spread of ~290 after
+three weeks before this was fixed. Each team now carries two notional contests
+against an average opponent, so spread grows with evidence (0 → 13 → 36 → 40
+across weeks 0, 1, 3 and 11) instead of exploding.
+
+---
+
 ## Read this first: what the data is
 
 School names, conference affiliations and regional groupings are **real** NCAA
@@ -126,6 +149,21 @@ CDN can't be reached at all.
 the team's colored monogram — a broken-image icon is never shown. Candidates
 deliberately keep every state disambiguator (`trinity-conn`, never bare
 `trinity`), so a miss can never resolve to a *different* school's mark.
+
+### Hosts that block third-party requests
+
+Hotlinking needs the network. Where that is unavailable — an offline build, or a
+host with a content-security policy that forbids third-party requests — the
+marks have to travel inside the bundle:
+
+```bash
+npm run logos:resolve -- --mirror   # downloads marks AND writes src/engine/logoAssets.js
+npm run build:single                # the marks are now inlined as data URIs
+```
+
+`logoAssets.js` ships empty, so nothing trademarked is committed by default and
+the app hotlinks instead. When it is populated, bundled marks take precedence
+over the CDN and no network request is made for logos at all.
 
 ## Models
 

@@ -1,20 +1,24 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, CalendarDays, Play } from 'lucide-react';
 import { useData } from '../data/DataContext.jsx';
 import { teamRows, playerRows, weekBoard } from '../data/views.js';
 import { Card, DataTable, StatTile, TeamLink, TeamMark, Pill, LiveBadge, fmt, epaColor, Segmented, SectionTitle } from '../components/ui.jsx';
 import { QuadrantScatter } from '../components/charts.jsx';
 
 export default function Overview() {
-  const { W, now } = useData();
-  const rows = useMemo(() => teamRows(now), [now]);
-  const board = useMemo(() => weekBoard(W.LIVE_WEEK, now), [W, now]);
-  const players = useMemo(() => playerRows(), []);
+  const { W, now, season, setSeason, advancing } = useData();
+  const rows = useMemo(() => teamRows(now), [now, season]);
+  const board = useMemo(() => weekBoard(W.currentWeek(), now), [W, now, season]);
+  const players = useMemo(() => playerRows(), [season]);
   const [leaderTab, setLeaderTab] = useState('passing');
 
+  if (season.isPreseason) {
+    return <Preseason board={board} rows={rows} setSeason={setSeason} advancing={advancing} W={W} />;
+  }
+
   const live = board.filter((b) => b.status === 'live');
-  const recent = board.filter((b) => b.status === 'final').slice(0, 6);
+  const recent = board.filter((b) => b.status === 'final');
   const scoreboard = [...live, ...recent].slice(0, 8);
 
   const leagueAvgPts = rows.reduce((s, r) => s + r.ppg, 0) / rows.length;
@@ -28,7 +32,8 @@ export default function Overview() {
         <div>
           <h1 className="text-lg font-semibold tracking-tight">Division III · {W.SEASON_YEAR} Season</h1>
           <p className="text-xs text-ink-3 mt-0.5">
-            Through Week {W.LIVE_WEEK - 1} · Week {W.LIVE_WEEK} in progress
+            Through Week {season.completedWeeks}
+            {season.liveWeek ? ` · Week ${season.liveWeek} in progress` : ''}
           </p>
         </div>
         <Link to="/live" className="flex items-center gap-1.5 text-xs text-s1 hover:underline">
@@ -45,7 +50,7 @@ export default function Overview() {
 
       <div>
         <SectionTitle right={<Link to="/live" className="text-2xs text-s1 hover:underline">Full scoreboard</Link>}>
-          Week {W.LIVE_WEEK} scoreboard
+          Week {W.currentWeek()} {season.liveWeek ? 'scoreboard' : 'results'}
         </SectionTitle>
         <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-3">
           {scoreboard.map((b) => (
@@ -108,6 +113,127 @@ export default function Overview() {
       >
         <Leaders players={players} tab={leaderTab} />
       </Card>
+    </div>
+  );
+}
+
+/**
+ * Before kickoff there are no results to analyse, so the page leads with what
+ * genuinely exists in the preseason: the opening slate, the teams, and roster
+ * movement. Showing empty efficiency charts and a table of identical ratings
+ * would be worse than showing nothing.
+ */
+function Preseason({ board, rows, setSeason, advancing, W }) {
+  const db = W.getDb();
+  const conferences = db.conferences.length;
+  const committed = db.transfers.filter((t) => t.status === 'Committed').length;
+
+  return (
+    <div className="p-4 md:p-5 space-y-5 max-w-[1500px]">
+      <div className="bg-surface border border-grid rounded-card p-5 md:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-5">
+          <div className="max-w-xl">
+            <div className="flex items-center gap-2 mb-2">
+              <CalendarDays size={14} className="text-s1" />
+              <span className="text-2xs uppercase tracking-wide text-s1 font-medium">Preseason</span>
+            </div>
+            <h1 className="text-2xl font-semibold tracking-tight leading-tight">
+              The {W.SEASON_YEAR} season hasn&apos;t kicked off
+            </h1>
+            <p className="text-[13px] text-ink-2 mt-2.5 leading-relaxed">
+              No games have been played, so there are no scores, no statistics and no rankings yet —
+              every team sits at an identical rating. Play a week and the whole platform fills in:
+              play-by-play is ingested, parsed, and turned into EPA, win probability, NPI ratings and
+              a playoff field.
+            </p>
+            <div className="flex flex-wrap items-center gap-2 mt-4">
+              <button
+                type="button"
+                onClick={() => setSeason({ completedWeeks: 1 })}
+                disabled={advancing}
+                className="flex items-center gap-1.5 px-3 py-2 rounded bg-s1 text-white text-xs font-medium hover:bg-s1/85 disabled:opacity-40 transition-colors"
+              >
+                <Play size={12} strokeWidth={2.5} />
+                {advancing ? 'Playing Week 1…' : 'Play Week 1'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setSeason({ liveEnabled: true })}
+                disabled={advancing}
+                className="flex items-center gap-1.5 px-3 py-2 rounded border border-grid bg-raised text-xs text-ink-2 hover:border-line disabled:opacity-40 transition-colors"
+              >
+                Watch Week 1 live
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-x-8 gap-y-3 shrink-0">
+            {[
+              ['Teams', db.teams.length],
+              ['Conferences', conferences],
+              ['Players', db.players.length.toLocaleString()],
+              ['Games scheduled', db.games.length],
+            ].map(([label, value]) => (
+              <div key={label}>
+                <div className="text-2xs uppercase tracking-wide text-ink-3">{label}</div>
+                <div className="text-xl font-semibold tnum mt-0.5">{value}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <SectionTitle right={<Link to="/live" className="text-2xs text-s1 hover:underline">Full schedule</Link>}>
+          Week 1 · opening slate
+        </SectionTitle>
+        <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-3">
+          {board.slice(0, 8).map((b) => (
+            <div key={b.game.id} className="bg-surface border border-grid rounded-card p-3">
+              <div className="flex items-center justify-between mb-2">
+                <Pill>{b.game.isConference ? 'Conference' : 'Non-conference'}</Pill>
+              </div>
+              <Row team={b.away} score={null} />
+              <Row team={b.home} score={null} />
+            </div>
+          ))}
+        </div>
+        {board.length > 8 && (
+          <p className="text-2xs text-ink-3 mt-2">
+            {board.length - 8} more games in Week 1.
+          </p>
+        )}
+      </div>
+
+      <div className="grid md:grid-cols-3 gap-4">
+        <Card title="Transfer portal" subtitle="Roster movement ahead of the season">
+          <div className="flex items-baseline gap-2">
+            <span className="text-2xl font-semibold tnum">{db.transfers.length}</span>
+            <span className="text-xs text-ink-3">entrants, {committed} committed</span>
+          </div>
+          <Link to="/portal" className="text-2xs text-s1 hover:underline mt-2 inline-block">
+            Browse the portal →
+          </Link>
+        </Card>
+        <Card title="Playoff sandbox" subtitle="Every game is still undecided">
+          <p className="text-xs text-ink-2 leading-relaxed">
+            With nothing played, you can pick the winner of any game on the schedule and watch the
+            projected field build from scratch.
+          </p>
+          <Link to="/playoffs" className="text-2xs text-s1 hover:underline mt-2 inline-block">
+            Open the sandbox →
+          </Link>
+        </Card>
+        <Card title="Conferences" subtitle={`${conferences} leagues, ${rows.length} programs`}>
+          <p className="text-xs text-ink-2 leading-relaxed">
+            Schedules, rosters and returning production are already in place. Efficiency dashboards
+            populate as results come in.
+          </p>
+          <Link to="/conferences" className="text-2xs text-s1 hover:underline mt-2 inline-block">
+            Browse conferences →
+          </Link>
+        </Card>
+      </div>
     </div>
   );
 }

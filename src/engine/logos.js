@@ -33,6 +33,8 @@
  * different school's mark.
  */
 
+import { LOGO_ASSETS } from './logoAssets.js';
+
 export const NCAA_LOGO_BASE =
   'https://i.turner.ncaa.com/sites/default/files/images/logos/schools';
 
@@ -198,7 +200,15 @@ export function logoCandidates(teamId) {
 export function logoFor(teamId) {
   const entry = TEAM_LOGOS[teamId];
   if (!entry) return null;
-  return { ...entry, url: ncaaLogoUrl(entry.slug) };
+  // A mirrored copy travels with the bundle and needs no network at all, so it
+  // wins over the CDN when one has been generated.
+  const local = LOGO_ASSETS[teamId];
+  return { ...entry, url: local ?? ncaaLogoUrl(entry.slug), local: !!local };
+}
+
+/** True when the marks are bundled and the app needs no network for logos. */
+export function hasBundledLogos() {
+  return Object.keys(LOGO_ASSETS).length > 0;
 }
 
 export function verifiedCount() {

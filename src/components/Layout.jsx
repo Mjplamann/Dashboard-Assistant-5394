@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { useData } from '../data/DataContext.jsx';
 import { TeamMark, LiveBadge, fmt } from './ui.jsx';
+import SeasonControl from './SeasonControl.jsx';
 
 const NAV = [
   { to: '/', label: 'Overview', icon: Home, end: true },
@@ -61,6 +62,8 @@ export default function Layout({ children }) {
           ))}
         </nav>
 
+        <SeasonControl />
+
         <div className="p-3 border-t border-grid">
           <button
             type="button"
@@ -94,7 +97,7 @@ function TopBar({ onSearch }) {
   const db = W.getDb();
 
   const ticker = useMemo(() => {
-    const week = W.gamesByWeek(W.LIVE_WEEK);
+    const week = W.gamesByWeek(W.currentWeek());
     return week
       .map((g) => {
         const st = W.liveState(g, now);
@@ -130,9 +133,9 @@ function TopBar({ onSearch }) {
         <span className="text-2xs font-medium text-warn whitespace-nowrap">Simulated data</span>
       </Link>
 
-      <div className="hidden sm:flex items-center gap-2 px-3 shrink-0 border-r border-grid h-full">
-        {liveCount > 0 ? <LiveBadge /> : <span className="text-2xs text-ink-3">Week {W.LIVE_WEEK}</span>}
-        {liveCount > 0 && <span className="text-2xs text-ink-3 tnum">{liveCount} in progress</span>}
+      <div className="hidden sm:flex items-center gap-2.5 px-3 shrink-0 border-r border-grid h-full">
+        {liveCount > 0 && <LiveBadge />}
+        <SeasonControl compact />
       </div>
 
       <div className="flex-1 min-w-0 overflow-x-auto">
@@ -182,8 +185,10 @@ function TickerGame({ game, state, db, now, W }) {
           </span>
         ) : state.status === 'final' ? (
           <span className="text-ink-3">Final</span>
-        ) : (
+        ) : state.startsInMin > 0 && state.startsInMin < 10080 ? (
           <span className="text-ink-3">in {fmt.n(state.startsInMin)}m</span>
+        ) : (
+          <span className="text-ink-3">Wk {game.week}</span>
         )}
       </div>
     </Link>

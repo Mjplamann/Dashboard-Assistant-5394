@@ -8,7 +8,7 @@ import { StatTile, TeamMark, Pill, LiveBadge, fmt, epaColor, Empty, SectionTitle
 
 export default function LiveHub() {
   const { W, now } = useData();
-  const [week, setWeek] = useState(W.LIVE_WEEK);
+  const [week, setWeek] = useState(() => W.currentWeek());
   const rows = useMemo(() => teamRows(now), [now]);
   const npiById = useMemo(() => new Map(rows.map((r) => [r.id, r.npi])), [rows]);
 
@@ -44,7 +44,7 @@ export default function LiveHub() {
               }`}
             >
               {o.label}
-              {Number(o.value) === W.LIVE_WEEK && <span className="ml-1 text-critical">•</span>}
+              {Number(o.value) === W.liveWeek() && <span className="ml-1 text-critical">•</span>}
             </button>
           ))}
         </div>

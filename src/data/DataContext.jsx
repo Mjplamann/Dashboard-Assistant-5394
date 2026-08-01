@@ -11,6 +11,8 @@ export function DataProvider({ children }) {
   const [ready, setReady] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [buildMs, setBuildMs] = useState(0);
+  const [season, setSeasonRaw] = useState(() => W.seasonState());
+  const [advancing, setAdvancing] = useState(false);
 
   useEffect(() => {
     // Yield a frame so the loading state paints before the build blocks.
@@ -21,6 +23,7 @@ export function DataProvider({ children }) {
       W.playerSeasonStats();
       W.standings();
       setBuildMs(performance.now() - t0);
+      setSeasonRaw(W.seasonState());
       setReady(true);
     }, 40);
     return () => clearTimeout(id);
@@ -32,7 +35,26 @@ export function DataProvider({ children }) {
     return () => clearInterval(id);
   }, [ready]);
 
-  const value = useMemo(() => ({ ready, now, buildMs, W }), [ready, now, buildMs]);
+  /**
+   * Moving the season re-ingests play-by-play for the affected weeks, which is
+   * hundreds of milliseconds of work. Yield a frame first so the button's
+   * pending state paints instead of the UI locking up mid-click.
+   */
+  const setSeason = useMemo(
+    () => (partial) => {
+      setAdvancing(true);
+      setTimeout(() => {
+        setSeasonRaw(W.setSeasonProgress(partial));
+        setAdvancing(false);
+      }, 20);
+    },
+    []
+  );
+
+  const value = useMemo(
+    () => ({ ready, now, buildMs, W, season, setSeason, advancing }),
+    [ready, now, buildMs, season, setSeason, advancing]
+  );
 
   if (!ready) return <Boot />;
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

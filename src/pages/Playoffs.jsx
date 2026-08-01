@@ -14,14 +14,13 @@ export default function Playoffs() {
   const [params, setParams] = useState(DEFAULT_PARAMS);
   const [fieldSize, setFieldSize] = useState(40);
   const [showParams, setShowParams] = useState(false);
-  const [weekFilter, setWeekFilter] = useState(W.LIVE_WEEK);
+  const [weekFilter, setWeekFilter] = useState(() => W.currentWeek());
 
   /** Games still to be decided: the live week's unfinished games plus future weeks. */
   const remaining = useMemo(() => {
     const out = [];
     for (const g of db.games) {
-      if (g.week < W.LIVE_WEEK) continue;
-      if (g.week === W.LIVE_WEEK && W.liveState(g, now).status === 'final') continue;
+      if (W.liveState(g, now).status === 'final') continue;
       out.push(g);
     }
     return out;
