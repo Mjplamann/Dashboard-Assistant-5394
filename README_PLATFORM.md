@@ -6,10 +6,19 @@ NPI-driven playoff sandbox, and a transfer portal tracker.
 
 ```bash
 npm install
-npm run dev      # http://localhost:5173
+npm run dev            # http://localhost:5173
+npm run verify         # 18 engine checks over the full corpus
 npm run build
 npm run preview
+
+npm run build:single   # -> dist-single/gridiron-d3.html, one self-contained file
 ```
+
+`build:single` inlines the CSS and JS into a single HTML file with no external
+references at all. Open it straight from the filesystem, email it, or drop it on
+any static host — including ones that forbid third-party requests. Team logos are
+the only thing that needs the network, and they fall back to monograms without
+it. Add `-- --body-only` for hosts that supply their own document skeleton.
 
 ---
 

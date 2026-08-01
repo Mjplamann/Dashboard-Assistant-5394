@@ -115,7 +115,22 @@ function TopBar({ onSearch }) {
         <div className="h-6 w-6 rounded bg-s1 grid place-items-center text-2xs font-bold">D3</div>
       </div>
 
-      <div className="flex items-center gap-2 px-3 shrink-0 border-r border-grid h-full">
+      {/*
+        Real school names sit next to entirely generated results, so the
+        disclosure has to be visible on every page — not only on Methodology.
+        Anyone who opens a link to this site should learn what the data is
+        without having to go looking for it.
+      */}
+      <Link
+        to="/methodology"
+        title="Scores, players and statistics on this site are generated, not real results. Click for details."
+        className="flex items-center gap-1.5 px-3 shrink-0 border-r border-grid h-full hover:bg-raised transition-colors"
+      >
+        <span className="h-1.5 w-1.5 rounded-full bg-warn shrink-0" />
+        <span className="text-2xs font-medium text-warn whitespace-nowrap">Simulated data</span>
+      </Link>
+
+      <div className="hidden sm:flex items-center gap-2 px-3 shrink-0 border-r border-grid h-full">
         {liveCount > 0 ? <LiveBadge /> : <span className="text-2xs text-ink-3">Week {W.LIVE_WEEK}</span>}
         {liveCount > 0 && <span className="text-2xs text-ink-3 tnum">{liveCount} in progress</span>}
       </div>

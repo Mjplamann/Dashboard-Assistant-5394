@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "verify": "node scripts/verify.mjs",
     "lint": "eslint .",
+    "build:single": "npm run build && node scripts/build-singlefile.mjs",
     "logos:resolve": "node scripts/resolve-logos.mjs",
     "logos:write": "node scripts/resolve-logos.mjs --write"
   },
